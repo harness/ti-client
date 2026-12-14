@@ -534,3 +534,112 @@ func TestCoverageEnabledDefaultsToFalse(t *testing.T) {
 		})
 	}
 }
+
+func TestSelectionEndpointsIncludeRepoIdentityQueryParams(t *testing.T) {
+	tests := []struct {
+		name           string
+		provider       string
+		owner          string
+		identifier     string
+		wantHasParams  bool
+		wantRawEncoded string
+	}{
+		{
+			name:          "empty fields omit repo identity params",
+			wantHasParams: false,
+		},
+		{
+			name:          "github repo identity",
+			provider:      "github",
+			owner:         "my-org",
+			identifier:    "my-repo",
+			wantHasParams: true,
+		},
+		{
+			name:           "gitlab nested group owner is URL escaped",
+			provider:       "gitlab",
+			owner:          "group/sub group/nested",
+			identifier:     "service-a",
+			wantHasParams:  true,
+			wantRawEncoded: "repoOwner=group%2Fsub+group%2Fnested",
+		},
+		{
+			name:           "harness code repo identity is URL escaped",
+			provider:       "Harness",
+			owner:          "acc-1/org-1/proj-1",
+			identifier:     "backend",
+			wantHasParams:  true,
+			wantRawEncoded: "repoOwner=acc-1%2Forg-1%2Fproj-1",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotPaths []string
+			var gotRawQueries []string
+			var gotQueries []url.Values
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPaths = append(gotPaths, r.URL.Path)
+				gotRawQueries = append(gotRawQueries, r.URL.RawQuery)
+				gotQueries = append(gotQueries, r.URL.Query())
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == "/v2/select" {
+					_ = json.NewEncoder(w).Encode(types.SkipTestResponse{SkipTests: []string{}, FailedTests: []string{}})
+					return
+				}
+				_ = json.NewEncoder(w).Encode(v2types.SelectAndSplitResponse{Parallelism: 1})
+			}))
+			defer srv.Close()
+
+			c := NewHTTPClient(
+				srv.URL, "token", "acc", "org", "proj", "pipe", "build1", "stage1",
+				"https://github.com/o/r.git", "sha1", "", false, "", "", "", "parent1",
+			)
+			c.RepoProvider = tt.provider
+			c.RepoOwner = tt.owner
+			c.RepoIdentifier = tt.identifier
+
+			_, err := c.GetSkipTests(context.Background(), v2types.SkipTestsRequest{
+				Files: map[string]uint64{"a.go": 1},
+			})
+			if err != nil {
+				t.Fatalf("GetSkipTests() error = %v", err)
+			}
+
+			_, err = c.SelectAndSplit(context.Background(), v2types.SelectAndSplitRequest{
+				Files:       map[string]uint64{"a.go": 1},
+				AllTests:    []string{"a_test.go"},
+				SplitConfig: v2types.SplitConfig{MaxStages: 2},
+			})
+			if err != nil {
+				t.Fatalf("SelectAndSplit() error = %v", err)
+			}
+
+			if len(gotQueries) != 2 {
+				t.Fatalf("expected 2 requests, got %d", len(gotQueries))
+			}
+
+			for i, q := range gotQueries {
+				if !tt.wantHasParams {
+					if q.Has("repoProvider") || q.Has("repoOwner") || q.Has("repoIdentifier") {
+						t.Errorf("request %d (%s) unexpectedly included repo identity params: %s", i, gotPaths[i], gotRawQueries[i])
+					}
+					continue
+				}
+				if got := q.Get("repoProvider"); got != tt.provider {
+					t.Errorf("request %d (%s) repoProvider = %q, want %q", i, gotPaths[i], got, tt.provider)
+				}
+				if got := q.Get("repoOwner"); got != tt.owner {
+					t.Errorf("request %d (%s) repoOwner = %q, want %q", i, gotPaths[i], got, tt.owner)
+				}
+				if got := q.Get("repoIdentifier"); got != tt.identifier {
+					t.Errorf("request %d (%s) repoIdentifier = %q, want %q", i, gotPaths[i], got, tt.identifier)
+				}
+				if tt.wantRawEncoded != "" && !bytes.Contains([]byte(gotRawQueries[i]), []byte(tt.wantRawEncoded)) {
+					t.Errorf("request %d (%s) raw query %q missing %q", i, gotPaths[i], gotRawQueries[i], tt.wantRawEncoded)
+				}
+			}
+		})
+	}
+}

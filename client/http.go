@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -250,10 +251,37 @@ type HTTPClient struct {
 	BuildID        string
 	StageID        string
 	Repo           string
+	// Optional coverage repository identity matching `hcli cov upload`.
+	// When set, these are forwarded on V2 selection endpoints so ti-service
+	// does not have to guess the Coverage Server repository from Repo.
+	RepoProvider   string
+	RepoOwner      string
+	RepoIdentifier string
 	Sha            string
 	CommitLink     string
 	SkipVerify     bool
 	ParentUniqueID string
+}
+
+func (c *HTTPClient) appendRepoIdentityQuery(basePath string) string {
+	if c.RepoProvider == "" && c.RepoOwner == "" && c.RepoIdentifier == "" {
+		return basePath
+	}
+	var b strings.Builder
+	b.WriteString(basePath)
+	if c.RepoProvider != "" {
+		b.WriteString("&repoProvider=")
+		b.WriteString(url.QueryEscape(c.RepoProvider))
+	}
+	if c.RepoOwner != "" {
+		b.WriteString("&repoOwner=")
+		b.WriteString(url.QueryEscape(c.RepoOwner))
+	}
+	if c.RepoIdentifier != "" {
+		b.WriteString("&repoIdentifier=")
+		b.WriteString(url.QueryEscape(c.RepoIdentifier))
+	}
+	return b.String()
 }
 
 // Write writes test results to the TI server
@@ -443,7 +471,7 @@ func (c *HTTPClient) GetSkipTests(ctx context.Context, req v2types.SkipTestsRequ
 		return resp, err
 	}
 
-	path := fmt.Sprintf(skipTestsEndpoint, c.AccountID, c.OrgID, c.ProjectID, c.Repo, c.ParentUniqueID, coverageEnabled())
+	path := c.appendRepoIdentityQuery(fmt.Sprintf(skipTestsEndpoint, c.AccountID, c.OrgID, c.ProjectID, c.Repo, c.ParentUniqueID, coverageEnabled()))
 	_, err := c.doWithOptions(ctx, c.Endpoint+path, "POST", c.Sha, req, &resp, true) //nolint:bodyclose
 	return resp, err
 }
@@ -454,7 +482,7 @@ func (c *HTTPClient) SelectAndSplit(ctx context.Context, req v2types.SelectAndSp
 	if err := c.validateBasicArgs(); err != nil {
 		return resp, err
 	}
-	path := fmt.Sprintf(selectAndSplitEndpoint, c.AccountID, c.OrgID, c.ProjectID, c.Repo, c.PipelineID, c.BuildID, c.ParentUniqueID, coverageEnabled())
+	path := c.appendRepoIdentityQuery(fmt.Sprintf(selectAndSplitEndpoint, c.AccountID, c.OrgID, c.ProjectID, c.Repo, c.PipelineID, c.BuildID, c.ParentUniqueID, coverageEnabled()))
 	backoff := createBackoff(10 * 60 * time.Second)
 	_, err := c.retry(ctx, c.Endpoint+path, "POST", c.Sha, req, &resp, false, true, backoff) //nolint:bodyclose
 	return resp, err
