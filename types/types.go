@@ -440,7 +440,19 @@ type (
 		CacheIntelligenceMetaData CacheIntelligenceMetaData `json:"cache_intelligence_data,omitempty"`
 		DlcMetadata               dlc.Metadata              `json:"dlc_metadata,omitempty"`
 		BuildInfo                 BuildInfo                 `json:"build_info,omitempty"`
+		CoverageMetaData          CoverageMetaData          `json:"coverage_data,omitempty"`
 		Errors                    []string                  `json:"errors,omitempty"`
+	}
+
+	// CoverageMetaData is usage telemetry from hcli cov upload (CCOV-726 → ci_built).
+	CoverageMetaData struct {
+		Uploaded    bool   `json:"uploaded,omitempty"`
+		ReportCount int    `json:"report_count,omitempty"`
+		UploadedAt  int64  `json:"uploaded_at,omitempty"` // unix ms
+		Provider    string `json:"provider,omitempty"`
+		Owner       string `json:"owner,omitempty"`
+		Identifier  string `json:"identifier,omitempty"`
+		Commit      string `json:"commit,omitempty"`
 	}
 
 	BuildIntelligenceMetaData struct {
