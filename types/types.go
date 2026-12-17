@@ -446,13 +446,18 @@ type (
 
 	// CoverageMetaData is usage telemetry from hcli cov upload (CCOV-726 → ci_built).
 	CoverageMetaData struct {
-		Uploaded    bool   `json:"uploaded,omitempty"`
-		ReportCount int    `json:"report_count,omitempty"`
-		UploadedAt  int64  `json:"uploaded_at,omitempty"` // unix ms
+		Uploaded bool             `json:"uploaded,omitempty"`
+		Targets  []CoverageTarget `json:"targets,omitempty"`
+	}
+
+	// CoverageTarget aggregates the uploads of one repository commit.
+	CoverageTarget struct {
 		Provider    string `json:"provider,omitempty"`
 		Owner       string `json:"owner,omitempty"`
 		Identifier  string `json:"identifier,omitempty"`
 		Commit      string `json:"commit,omitempty"`
+		ReportCount int    `json:"report_count,omitempty"`
+		UploadedAt  int64  `json:"uploaded_at,omitempty"` // unix ms
 	}
 
 	BuildIntelligenceMetaData struct {
