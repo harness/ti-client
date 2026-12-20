@@ -458,7 +458,7 @@ type (
 		Identifier  string `json:"identifier,omitempty"`
 		Commit      string `json:"commit,omitempty"`
 		ReportCount int    `json:"report_count,omitempty"`
-		UploadedAt  int64  `json:"uploaded_at,omitempty"` // unix ms
+		UploadedAt  int64  `json:"uploaded_at,omitempty"` // unix ms of the latest upload
 	}
 
 	BuildIntelligenceMetaData struct {
