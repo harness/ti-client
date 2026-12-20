@@ -444,7 +444,8 @@ type (
 		Errors                    []string                  `json:"errors,omitempty"`
 	}
 
-	// CoverageMetaData is usage telemetry from hcli cov upload (CCOV-726 → ci_built).
+	// CoverageMetaData reports the coverage uploads made during a step.
+	// Uploaded is true exactly when Targets is non-empty.
 	CoverageMetaData struct {
 		Uploaded bool             `json:"uploaded,omitempty"`
 		Targets  []CoverageTarget `json:"targets,omitempty"`
